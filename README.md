@@ -11,6 +11,8 @@ A CLI dashboard tool to manage multiple Claude Code instances running in iTerm2 
 - **Dashboard View**: See all your Claude Code instances at a glance
 - **Status Indicators**: Running (●) vs Stopped (○) instances
 - **Quick Navigation**: Jump to any instance with Enter (focuses iTerm2 tab)
+- **Resume Sessions**: Start stopped projects in a new iTerm window with `s`
+- **Filter Instances**: Quickly find instances by project name or branch with `/`
 - **Task Progress**: View current todo progress (X/Y completed)
 - **Session History**: Shows recent sessions even after they've stopped
 - **Crash Recovery**: Persists state for recovery after unexpected termination
@@ -23,11 +25,11 @@ A CLI dashboard tool to manage multiple Claude Code instances running in iTerm2 
 ├──────────────────────────────────────────────────────────────────┤
 │  #  │ Status │ Project             │ Branch    │ Activity │ Task │
 │ ────┼────────┼─────────────────────┼───────────┼──────────┼──────│
-│ > 1 │   ●    │ infrastructure/prov │ main      │ 2m ago   │ 3/5  │
+│ > 1 │   ●    │ infrastructure/plat │ main      │ 2m ago   │ 3/5  │
 │   2 │   ●    │ refinery            │ feature-x │ 15m ago  │ -    │
 │   3 │   ○    │ cloud-terraform     │ main      │ 1h ago   │ -    │
 ├──────────────────────────────────────────────────────────────────┤
-│ ~/git/infrastructure/provisioner @ main                          │
+│ ~/git/infrastructure/platform @ main                             │
 │ Task: "Fix authentication bug in CI pipeline"                    │
 └──────────────────────────────────────────────────────────────────┘
 ```
@@ -81,6 +83,9 @@ cm --help
 | `j` / `↓` | Move cursor down |
 | `k` / `↑` | Move cursor up |
 | `Enter` | Jump to selected instance (focuses iTerm2 tab) |
+| `s` | Start/resume a stopped project in a new iTerm window |
+| `/` | Filter instances by project name or branch |
+| `Esc` | Clear filter |
 | `r` | Refresh the list |
 | `q` / `Ctrl+C` | Quit |
 
