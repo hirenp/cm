@@ -27,6 +27,21 @@ func (m Model) View() string {
 	b.WriteString(headerLine)
 	b.WriteString("\n")
 
+	// Filter input
+	if m.filtering || m.filterText != "" {
+		filterLabel := "Filter: "
+		filterValue := m.filterText
+		if m.filtering {
+			filterValue += "_"
+		}
+		filterLine := FilterLabelStyle.Render(filterLabel) + FilterInputStyle.Render(filterValue)
+		if m.filterText != "" && !m.filtering {
+			filterLine += HelpStyle.Render("  (Esc to clear)")
+		}
+		b.WriteString(filterLine)
+		b.WriteString("\n")
+	}
+
 	// Column headers
 	headers := fmt.Sprintf("  %s │ %s │ %s │ %s │ %s │ %s",
 		padRight("#", 2),
@@ -43,12 +58,16 @@ func (m Model) View() string {
 	b.WriteString(strings.Repeat("─", min(m.width-4, 85)))
 	b.WriteString("\n")
 
-	// Instance rows
+	// Instance rows (use filtered list)
+	filtered := m.FilteredInstances()
 	if len(m.instances) == 0 {
 		b.WriteString(NormalStyle.Render("  No Claude instances found"))
 		b.WriteString("\n")
+	} else if len(filtered) == 0 {
+		b.WriteString(NormalStyle.Render("  No matching instances"))
+		b.WriteString("\n")
 	} else {
-		for i, instance := range m.instances {
+		for i, instance := range filtered {
 			cursor := "  "
 			if i == m.cursor {
 				cursor = "> "
@@ -105,8 +124,14 @@ func (m Model) View() string {
 
 	// Help footer
 	b.WriteString("\n")
-	legend := HelpStyle.Render("Legend: ● Running  ○ Stopped    │    j/k: Navigate    Enter: Jump    r: Refresh    q: Quit")
+	legend := HelpStyle.Render("Legend: ● Running  ○ Stopped  │  j/k: Nav  Enter: Jump  s: Start  /: Filter  r: Refresh  q: Quit")
 	b.WriteString(legend)
+
+	// Status message display
+	if m.statusMessage != "" {
+		b.WriteString("\n")
+		b.WriteString(StatusStyle.Render(m.statusMessage))
+	}
 
 	// Error display
 	if m.err != nil {

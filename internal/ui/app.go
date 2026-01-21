@@ -41,9 +41,11 @@ type AppModel struct {
 }
 
 // NewAppModel creates a new app model with refresh capability
-func NewAppModel(loadFn func() ([]model.ClaudeInstance, error), jumpFn func(model.ClaudeInstance) error) AppModel {
+func NewAppModel(loadFn func() ([]model.ClaudeInstance, error), jumpFn func(model.ClaudeInstance) error, startFn func(dir string) error) AppModel {
+	m := NewModel(nil, jumpFn)
+	m.SetStartProjectFn(startFn)
 	return AppModel{
-		Model:  NewModel(nil, jumpFn),
+		Model:  m,
 		loadFn: loadFn,
 	}
 }
@@ -85,8 +87,8 @@ func (m AppModel) loadCmd() tea.Cmd {
 }
 
 // RunApp starts the TUI with the given functions
-func RunApp(loadFn func() ([]model.ClaudeInstance, error), jumpFn func(model.ClaudeInstance) error) error {
-	model := NewAppModel(loadFn, jumpFn)
+func RunApp(loadFn func() ([]model.ClaudeInstance, error), jumpFn func(model.ClaudeInstance) error, startFn func(dir string) error) error {
+	model := NewAppModel(loadFn, jumpFn, startFn)
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	_, err := p.Run()
 	return err

@@ -14,7 +14,7 @@ import (
 )
 
 var (
-	version = "0.1.0"
+	version = "0.2.0"
 )
 
 // rootCmd represents the base command
@@ -63,7 +63,12 @@ func runDashboard() error {
 		return iterm.JumpToInstance(instance)
 	}
 
-	return ui.RunApp(loadFn, jumpFn)
+	// Start function for launching Claude in a new window
+	startFn := func(dir string) error {
+		return iterm.StartClaudeInNewWindow(dir)
+	}
+
+	return ui.RunApp(loadFn, jumpFn, startFn)
 }
 
 // loadInstances loads and enriches all Claude instances

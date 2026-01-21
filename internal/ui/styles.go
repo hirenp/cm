@@ -73,4 +73,18 @@ var (
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(borderColor).
 			Padding(1, 2)
+
+	// Filter label style
+	FilterLabelStyle = lipgloss.NewStyle().
+				Bold(true).
+				Foreground(primaryColor)
+
+	// Filter input style
+	FilterInputStyle = lipgloss.NewStyle().
+				Foreground(textColor)
+
+	// Status message style
+	StatusStyle = lipgloss.NewStyle().
+			Foreground(successColor).
+			MarginTop(1)
 )
