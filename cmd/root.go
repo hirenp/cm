@@ -1,0 +1,116 @@
+package cmd
+
+import (
+	"fmt"
+	"os"
+	"sort"
+
+	"github.com/hpanchasara/cm/internal/claude"
+	"github.com/hpanchasara/cm/internal/iterm"
+	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hpanchasara/cm/internal/state"
+	"github.com/hpanchasara/cm/internal/ui"
+	"github.com/spf13/cobra"
+)
+
+var (
+	version = "0.1.0"
+)
+
+// rootCmd represents the base command
+var rootCmd = &cobra.Command{
+	Use:   "cm",
+	Short: "Claude Manager - Manage Claude Code instances in iTerm2",
+	Long: `CM (Claude Manager) is a CLI dashboard tool for managing
+multiple Claude Code instances running in iTerm2 on macOS.
+
+Run 'cm' to see all instances, their status, and jump to any of them.`,
+	Run: func(cmd *cobra.Command, args []string) {
+		if err := runDashboard(); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+	},
+}
+
+// Execute runs the root command
+func Execute() {
+	if err := rootCmd.Execute(); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func init() {
+	rootCmd.Version = version
+}
+
+// runDashboard runs the main TUI dashboard
+func runDashboard() error {
+	// Check if iTerm2 is running
+	if !iterm.IsITermRunning() {
+		fmt.Println("iTerm2 is not running. Please start iTerm2 first.")
+		return nil
+	}
+
+	// Load function for the TUI
+	loadFn := func() ([]model.ClaudeInstance, error) {
+		return loadInstances()
+	}
+
+	// Jump function for the TUI
+	jumpFn := func(instance model.ClaudeInstance) error {
+		return iterm.JumpToInstance(instance)
+	}
+
+	return ui.RunApp(loadFn, jumpFn)
+}
+
+// loadInstances loads and enriches all Claude instances
+func loadInstances() ([]model.ClaudeInstance, error) {
+	// Primary source: discover running instances directly from OS processes
+	runningInstances, _ := iterm.DiscoverRunningInstances()
+
+	// Secondary source: discover sessions from Claude project files (for history)
+	sessionInstances, _ := claude.DiscoverSessions()
+	sessionInstances = claude.DeduplicateSessions(sessionInstances)
+
+	// Create a map of running instances by project path
+	runningByPath := make(map[string]model.ClaudeInstance)
+	for _, inst := range runningInstances {
+		runningByPath[inst.ProjectPath] = inst
+	}
+
+	// Merge: running instances take priority, add non-running from sessions
+	instances := runningInstances
+
+	for _, sessionInst := range sessionInstances {
+		if _, exists := runningByPath[sessionInst.ProjectPath]; !exists {
+			// Not currently running, add as stopped
+			sessionInst.Running = false
+			instances = append(instances, sessionInst)
+		}
+	}
+
+	// Enrich with todo information
+	claude.EnrichWithTodos(instances)
+
+	// Load previous state and merge (for crash recovery)
+	savedState, err := state.Load()
+	if err == nil && len(savedState.KnownInstances) > 0 {
+		instances = state.MergeInstances(instances, savedState.KnownInstances)
+	}
+
+	// Sort: running instances first, then by last activity
+	sort.Slice(instances, func(i, j int) bool {
+		if instances[i].Running != instances[j].Running {
+			return instances[i].Running // Running instances first
+		}
+		return instances[i].LastActivity.After(instances[j].LastActivity)
+	})
+
+	// Save current state
+	state.UpdateState(instances)
+
+	return instances, nil
+}
