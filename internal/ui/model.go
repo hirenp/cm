@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/hpanchasara/cm/internal/model"
@@ -14,6 +16,9 @@ type KeyMap struct {
 	Refresh key.Binding
 	Quit    key.Binding
 	Help    key.Binding
+	Start   key.Binding
+	Filter  key.Binding
+	Escape  key.Binding
 }
 
 // DefaultKeyMap returns the default keybindings
@@ -43,20 +48,36 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("?"),
 			key.WithHelp("?", "help"),
 		),
+		Start: key.NewBinding(
+			key.WithKeys("s"),
+			key.WithHelp("s", "start stopped project"),
+		),
+		Filter: key.NewBinding(
+			key.WithKeys("/"),
+			key.WithHelp("/", "filter"),
+		),
+		Escape: key.NewBinding(
+			key.WithKeys("esc"),
+			key.WithHelp("esc", "clear filter"),
+		),
 	}
 }
 
 // Model represents the TUI state
 type Model struct {
-	instances    []model.ClaudeInstance
-	cursor       int
-	width        int
-	height       int
-	keys         KeyMap
-	showHelp     bool
-	err          error
-	jumping      bool
-	jumpToWindow func(instance model.ClaudeInstance) error
+	instances     []model.ClaudeInstance
+	cursor        int
+	width         int
+	height        int
+	keys          KeyMap
+	showHelp      bool
+	err           error
+	jumping       bool
+	jumpToWindow  func(instance model.ClaudeInstance) error
+	startProject  func(dir string) error
+	filtering     bool
+	filterText    string
+	statusMessage string
 }
 
 // NewModel creates a new TUI model
@@ -67,6 +88,44 @@ func NewModel(instances []model.ClaudeInstance, jumpFn func(model.ClaudeInstance
 		keys:         DefaultKeyMap(),
 		jumpToWindow: jumpFn,
 	}
+}
+
+// SetStartProjectFn sets the function to start a project in a new window
+func (m *Model) SetStartProjectFn(fn func(dir string) error) {
+	m.startProject = fn
+}
+
+// FilteredInstances returns instances matching the current filter
+func (m Model) FilteredInstances() []model.ClaudeInstance {
+	if m.filterText == "" {
+		return m.instances
+	}
+
+	filter := strings.ToLower(m.filterText)
+	var filtered []model.ClaudeInstance
+	for _, inst := range m.instances {
+		projectMatch := strings.Contains(strings.ToLower(inst.ProjectName), filter)
+		branchMatch := strings.Contains(strings.ToLower(inst.GitBranch), filter)
+		if projectMatch || branchMatch {
+			filtered = append(filtered, inst)
+		}
+	}
+	return filtered
+}
+
+// IsFiltering returns whether filter mode is active
+func (m Model) IsFiltering() bool {
+	return m.filtering
+}
+
+// FilterText returns the current filter text
+func (m Model) FilterText() string {
+	return m.filterText
+}
+
+// StatusMessage returns the current status message
+func (m Model) StatusMessage() string {
+	return m.statusMessage
 }
 
 // SetInstances updates the instances list
@@ -91,30 +150,84 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.KeyMsg:
+		// Handle filter mode input
+		if m.filtering {
+			switch msg.Type {
+			case tea.KeyEsc:
+				m.filtering = false
+				m.filterText = ""
+				m.cursor = 0
+				return m, nil
+			case tea.KeyEnter:
+				m.filtering = false
+				return m, nil
+			case tea.KeyBackspace:
+				if len(m.filterText) > 0 {
+					m.filterText = m.filterText[:len(m.filterText)-1]
+					m.cursor = 0
+				}
+				return m, nil
+			case tea.KeyRunes:
+				m.filterText += string(msg.Runes)
+				m.cursor = 0
+				return m, nil
+			}
+			return m, nil
+		}
+
+		// Normal mode keybindings
 		switch {
 		case key.Matches(msg, m.keys.Quit):
 			return m, tea.Quit
 
 		case key.Matches(msg, m.keys.Up):
+			filtered := m.FilteredInstances()
 			if m.cursor > 0 {
 				m.cursor--
+			} else if len(filtered) > 0 {
+				m.cursor = 0
 			}
 
 		case key.Matches(msg, m.keys.Down):
-			if m.cursor < len(m.instances)-1 {
+			filtered := m.FilteredInstances()
+			if m.cursor < len(filtered)-1 {
 				m.cursor++
 			}
 
 		case key.Matches(msg, m.keys.Refresh):
+			m.statusMessage = ""
 			return m, refreshCmd()
 
 		case key.Matches(msg, m.keys.Enter):
-			if len(m.instances) > 0 && m.jumpToWindow != nil {
-				instance := m.instances[m.cursor]
+			filtered := m.FilteredInstances()
+			if len(filtered) > 0 && m.jumpToWindow != nil && m.cursor < len(filtered) {
+				instance := filtered[m.cursor]
 				if instance.Running {
 					m.jumping = true
 					return m, jumpCmd(m.jumpToWindow, instance)
 				}
+			}
+
+		case key.Matches(msg, m.keys.Start):
+			filtered := m.FilteredInstances()
+			if len(filtered) > 0 && m.startProject != nil && m.cursor < len(filtered) {
+				instance := filtered[m.cursor]
+				if !instance.Running {
+					return m, startCmd(m.startProject, instance.ProjectPath)
+				} else {
+					m.statusMessage = "Instance is already running"
+				}
+			}
+
+		case key.Matches(msg, m.keys.Filter):
+			m.filtering = true
+			m.filterText = ""
+			return m, nil
+
+		case key.Matches(msg, m.keys.Escape):
+			if m.filterText != "" {
+				m.filterText = ""
+				m.cursor = 0
 			}
 
 		case key.Matches(msg, m.keys.Help):
@@ -132,10 +245,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case startCompleteMsg:
+		if msg.err != nil {
+			m.err = msg.err
+		} else {
+			m.statusMessage = "Started Claude in new window"
+		}
+		return m, nil
+
 	case instancesMsg:
 		m.instances = msg.instances
-		if m.cursor >= len(m.instances) && len(m.instances) > 0 {
-			m.cursor = len(m.instances) - 1
+		filtered := m.FilteredInstances()
+		if m.cursor >= len(filtered) && len(filtered) > 0 {
+			m.cursor = len(filtered) - 1
 		}
 	}
 
@@ -144,15 +266,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // SelectedInstance returns the currently selected instance
 func (m Model) SelectedInstance() *model.ClaudeInstance {
-	if len(m.instances) == 0 || m.cursor >= len(m.instances) {
+	filtered := m.FilteredInstances()
+	if len(filtered) == 0 || m.cursor >= len(filtered) {
 		return nil
 	}
-	return &m.instances[m.cursor]
+	return &filtered[m.cursor]
 }
 
 // Messages
 type refreshMsg struct{}
 type jumpCompleteMsg struct{ err error }
+type startCompleteMsg struct{ err error }
 type instancesMsg struct{ instances []model.ClaudeInstance }
 
 // Commands
@@ -166,6 +290,13 @@ func jumpCmd(jumpFn func(model.ClaudeInstance) error, instance model.ClaudeInsta
 	return func() tea.Msg {
 		err := jumpFn(instance)
 		return jumpCompleteMsg{err: err}
+	}
+}
+
+func startCmd(startFn func(dir string) error, dir string) tea.Cmd {
+	return func() tea.Msg {
+		err := startFn(dir)
+		return startCompleteMsg{err: err}
 	}
 }
 

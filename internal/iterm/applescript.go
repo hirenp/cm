@@ -136,3 +136,21 @@ end tell
 	}
 	return strings.ToLower(output) == "true"
 }
+
+// StartClaudeInNewWindow opens a new iTerm window and starts Claude in the given directory
+func StartClaudeInNewWindow(dir string) error {
+	// Escape single quotes in the path for shell use
+	escapedDir := strings.ReplaceAll(dir, "'", "'\\''")
+	script := fmt.Sprintf(`
+tell application "iTerm2"
+	activate
+	create window with default profile
+	tell current session of current window
+		write text "cd '%s' && claude"
+	end tell
+end tell
+`, escapedDir)
+
+	_, err := RunAppleScript(script)
+	return err
+}
