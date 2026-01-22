@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -40,7 +41,9 @@ func DiscoverSessions() ([]model.ClaudeInstance, error) {
 	claudeProjectsDir := filepath.Join(homeDir, ".claude", "projects")
 	var instances []model.ClaudeInstance
 
-	// Find all sessions-index.json files
+	// Track which sessions we've already found via sessions-index.json
+	knownSessions := make(map[string]bool)
+
 	entries, err := os.ReadDir(claudeProjectsDir)
 	if err != nil {
 		return nil, err
@@ -51,17 +54,163 @@ func DiscoverSessions() ([]model.ClaudeInstance, error) {
 			continue
 		}
 
-		indexPath := filepath.Join(claudeProjectsDir, entry.Name(), "sessions-index.json")
+		projectDir := filepath.Join(claudeProjectsDir, entry.Name())
+
+		// First, try to parse sessions-index.json if it exists
+		indexPath := filepath.Join(projectDir, "sessions-index.json")
 		sessions, err := parseSessionsIndex(indexPath)
-		if err != nil {
-			// Skip directories without valid sessions-index.json
+		if err == nil {
+			// Only keep the most recent session per project+branch
+			mostRecent := getMostRecentPerBranch(sessions)
+			for _, s := range mostRecent {
+				knownSessions[s.SessionID] = true
+			}
+			instances = append(instances, mostRecent...)
 			continue
 		}
 
-		instances = append(instances, sessions...)
+		// If no sessions-index.json, discover sessions from JSONL files directly
+		jsonlSessions := discoverSessionsFromJSONL(projectDir)
+		for _, s := range jsonlSessions {
+			if !knownSessions[s.SessionID] {
+				knownSessions[s.SessionID] = true
+				instances = append(instances, s)
+			}
+		}
 	}
 
 	return instances, nil
+}
+
+// getMostRecentPerBranch returns only the most recent session for each project+branch
+func getMostRecentPerBranch(sessions []model.ClaudeInstance) []model.ClaudeInstance {
+	best := make(map[string]model.ClaudeInstance)
+
+	for _, s := range sessions {
+		key := s.ProjectPath + ":" + s.GitBranch
+		if existing, ok := best[key]; !ok || s.LastActivity.After(existing.LastActivity) {
+			best[key] = s
+		}
+	}
+
+	result := make([]model.ClaudeInstance, 0, len(best))
+	for _, s := range best {
+		result = append(result, s)
+	}
+	return result
+}
+
+// discoverSessionsFromJSONL discovers the most recent session from JSONL files
+func discoverSessionsFromJSONL(projectDir string) []model.ClaudeInstance {
+	entries, err := os.ReadDir(projectDir)
+	if err != nil {
+		return nil
+	}
+
+	// Find the most recently modified JSONL file
+	var mostRecentFile string
+	var mostRecentTime time.Time
+
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".jsonl") {
+			continue
+		}
+
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+
+		if mostRecentFile == "" || info.ModTime().After(mostRecentTime) {
+			mostRecentFile = entry.Name()
+			mostRecentTime = info.ModTime()
+		}
+	}
+
+	if mostRecentFile == "" {
+		return nil
+	}
+
+	sessionID := strings.TrimSuffix(mostRecentFile, ".jsonl")
+	jsonlPath := filepath.Join(projectDir, mostRecentFile)
+
+	instance := parseJSONLHeader(jsonlPath, sessionID)
+	if instance != nil {
+		return []model.ClaudeInstance{*instance}
+	}
+
+	return nil
+}
+
+// parseJSONLHeader extracts session metadata from the first few lines of a JSONL file
+func parseJSONLHeader(path string, sessionID string) *model.ClaudeInstance {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+
+	scanner := bufio.NewScanner(file)
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 1024*1024)
+
+	var instance *model.ClaudeInstance
+	lineCount := 0
+	maxLines := 10 // Only scan first few lines for metadata
+
+	for scanner.Scan() && lineCount < maxLines {
+		lineCount++
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+
+		var entry struct {
+			Type        string `json:"type"`
+			SessionID   string `json:"sessionId"`
+			Cwd         string `json:"cwd"`
+			GitBranch   string `json:"gitBranch"`
+			Timestamp   string `json:"timestamp"`
+			IsSidechain bool   `json:"isSidechain"`
+		}
+
+		if err := json.Unmarshal(line, &entry); err != nil {
+			continue
+		}
+
+		// Skip sidechain sessions
+		if entry.IsSidechain {
+			return nil
+		}
+
+		// Look for user or assistant entries that have project info
+		if entry.Type == "user" || entry.Type == "assistant" {
+			if entry.Cwd != "" && instance == nil {
+				instance = &model.ClaudeInstance{
+					SessionID:   sessionID,
+					ProjectPath: entry.Cwd,
+					ProjectName: extractProjectName(entry.Cwd),
+					GitBranch:   entry.GitBranch,
+				}
+
+				// Parse timestamp for last activity
+				if entry.Timestamp != "" {
+					if t, err := time.Parse(time.RFC3339, entry.Timestamp); err == nil {
+						instance.LastActivity = t
+					}
+				}
+			}
+		}
+	}
+
+	// If we found an instance, get the file modification time for last activity
+	if instance != nil {
+		if info, err := os.Stat(path); err == nil {
+			instance.LastActivity = info.ModTime()
+		}
+	}
+
+	return instance
 }
 
 // parseSessionsIndex parses a sessions-index.json file
@@ -165,4 +314,122 @@ func DeduplicateSessions(sessions []model.ClaudeInstance) []model.ClaudeInstance
 		result = append(result, s)
 	}
 	return result
+}
+
+// EnrichWithTokens adds output token usage and accurate last activity to instances
+func EnrichWithTokens(instances []model.ClaudeInstance) {
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+
+	projectsDir := filepath.Join(homeDir, ".claude", "projects")
+
+	for i := range instances {
+		if instances[i].SessionID == "" {
+			continue
+		}
+
+		// Find the JSONL file for this session and parse tokens + last activity
+		tokens, lastActivity := findAndParseSessionData(projectsDir, instances[i].SessionID)
+		instances[i].OutputTokens = tokens
+		if !lastActivity.IsZero() {
+			instances[i].LastActivity = lastActivity
+		}
+	}
+}
+
+// findAndParseSessionData locates the session JSONL file and returns tokens and last activity
+func findAndParseSessionData(projectsDir, sessionID string) (int, time.Time) {
+	// Session files are stored as <projects-dir>/<project-hash>/<session-id>.jsonl
+	entries, err := os.ReadDir(projectsDir)
+	if err != nil {
+		return 0, time.Time{}
+	}
+
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+
+		jsonlPath := filepath.Join(projectsDir, entry.Name(), sessionID+".jsonl")
+		if _, err := os.Stat(jsonlPath); err == nil {
+			return parseSessionData(jsonlPath)
+		}
+	}
+
+	return 0, time.Time{}
+}
+
+// parseSessionData reads a JSONL file and returns total output tokens and last activity time
+func parseSessionData(path string) (int, time.Time) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, time.Time{}
+	}
+	defer file.Close()
+
+	var totalTokens int
+	var lastActivity time.Time
+
+	scanner := bufio.NewScanner(file)
+	// Increase buffer size for large lines
+	buf := make([]byte, 0, 64*1024)
+	scanner.Buffer(buf, 1024*1024)
+
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+
+		// Parse entry to get type, tokens, and timestamp
+		var entry struct {
+			Type      string `json:"type"`
+			Timestamp string `json:"timestamp"`
+			Message   *struct {
+				Usage *struct {
+					OutputTokens int `json:"output_tokens"`
+				} `json:"usage"`
+			} `json:"message"`
+			Data *struct {
+				NormalizedMessages []struct {
+					Message *struct {
+						Usage *struct {
+							OutputTokens int `json:"output_tokens"`
+						} `json:"usage"`
+					} `json:"message"`
+				} `json:"normalizedMessages"`
+			} `json:"data"`
+		}
+
+		if err := json.Unmarshal(line, &entry); err != nil {
+			continue
+		}
+
+		// Track last activity from user messages (actual user interaction)
+		if entry.Type == "user" && entry.Timestamp != "" {
+			if t, err := time.Parse(time.RFC3339, entry.Timestamp); err == nil {
+				if t.After(lastActivity) {
+					lastActivity = t
+				}
+			}
+		}
+
+		// Sum output tokens from assistant messages
+		if entry.Type == "assistant" && entry.Message != nil && entry.Message.Usage != nil {
+			totalTokens += entry.Message.Usage.OutputTokens
+		}
+
+		// Sum output tokens from subagent (progress) entries
+		if entry.Type == "progress" && entry.Data != nil {
+			for _, nm := range entry.Data.NormalizedMessages {
+				if nm.Message != nil && nm.Message.Usage != nil {
+					totalTokens += nm.Message.Usage.OutputTokens
+				}
+			}
+		}
+	}
+
+	return totalTokens, lastActivity
 }

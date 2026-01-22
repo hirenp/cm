@@ -66,6 +66,7 @@ func SaveTo(state *State, path string) error {
 }
 
 // MergeInstances merges new instances with known instances from state
+// Only merges known instances from the last 7 days to prevent unbounded growth
 func MergeInstances(current []model.ClaudeInstance, known []model.ClaudeInstance) []model.ClaudeInstance {
 	// Create a map of current instances by project path + branch
 	currentMap := make(map[string]model.ClaudeInstance)
@@ -74,8 +75,15 @@ func MergeInstances(current []model.ClaudeInstance, known []model.ClaudeInstance
 		currentMap[key] = inst
 	}
 
+	// Only consider known instances from the last 7 days
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+
 	// Add known instances that aren't in current (as stopped)
 	for _, inst := range known {
+		// Skip old instances
+		if inst.LastActivity.Before(cutoff) {
+			continue
+		}
 		key := inst.ProjectPath + ":" + inst.GitBranch
 		if _, exists := currentMap[key]; !exists {
 			inst.Running = false
