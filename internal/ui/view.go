@@ -17,14 +17,7 @@ func (m Model) View() string {
 
 	// Title
 	title := TitleStyle.Render("CM - Claude Manager")
-	help := HelpStyle.Render("[R]efresh  [Q]uit")
-	headerLine := lipgloss.JoinHorizontal(
-		lipgloss.Top,
-		title,
-		strings.Repeat(" ", max(0, m.width-lipgloss.Width(title)-lipgloss.Width(help)-6)),
-		help,
-	)
-	b.WriteString(headerLine)
+	b.WriteString(title)
 	b.WriteString("\n")
 
 	// Filter input
@@ -49,7 +42,7 @@ func (m Model) View() string {
 		padRight("Project", 25),
 		padRight("Branch", 15),
 		padRight("Activity", 10),
-		padRight("Task", 6),
+		padRight("Tokens", 6),
 	)
 	b.WriteString(HeaderStyle.Render(headers))
 	b.WriteString("\n")
@@ -89,7 +82,7 @@ func (m Model) View() string {
 				padRight(instance.ShortProjectName(25), 25),
 				BranchStyle.Render(padRight(instance.ShortBranch(15), 15)),
 				ActivityStyle.Render(padRight(instance.ActivityAge(), 10)),
-				padRight(instance.TodoProgress(), 6),
+				padRight(instance.TokenDisplay(), 6),
 			)
 
 			if i == m.cursor {
@@ -111,12 +104,8 @@ func (m Model) View() string {
 		b.WriteString(DetailStyle.Render(detailPath))
 		b.WriteString("\n")
 
-		if selected.CurrentTask != "" {
-			taskLine := fmt.Sprintf("Task: \"%s\"", selected.CurrentTask)
-			b.WriteString(DetailStyle.Render(taskLine))
-			b.WriteString("\n")
-		} else if selected.FirstPrompt != "" {
-			promptLine := fmt.Sprintf("Last: \"%s\"", selected.FirstPrompt)
+		if selected.FirstPrompt != "" {
+			promptLine := fmt.Sprintf("Prompt: \"%s\"", selected.FirstPrompt)
 			b.WriteString(DetailStyle.Render(promptLine))
 			b.WriteString("\n")
 		}

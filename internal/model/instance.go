@@ -22,23 +22,22 @@ type ClaudeInstance struct {
 	ITermTabID     string `json:"iterm_tab_id,omitempty"`
 	ITermSessionID string `json:"iterm_session_id,omitempty"`
 
-	// Todo information
-	TodoTotal     int    `json:"todo_total,omitempty"`
-	TodoCompleted int    `json:"todo_completed,omitempty"`
-	CurrentTask   string `json:"current_task,omitempty"`
+	// Token usage
+	OutputTokens int `json:"output_tokens,omitempty"`
 }
 
-// HasTodos returns true if the instance has todo items
-func (c *ClaudeInstance) HasTodos() bool {
-	return c.TodoTotal > 0
-}
-
-// TodoProgress returns a string like "3/5" for todo progress
-func (c *ClaudeInstance) TodoProgress() string {
-	if c.TodoTotal == 0 {
+// TokenDisplay returns a human-readable string for token count (e.g., "12.5k", "1.2M")
+func (c *ClaudeInstance) TokenDisplay() string {
+	if c.OutputTokens == 0 {
 		return "-"
 	}
-	return fmt.Sprintf("%d/%d", c.TodoCompleted, c.TodoTotal)
+	if c.OutputTokens >= 1_000_000 {
+		return fmt.Sprintf("%.1fM", float64(c.OutputTokens)/1_000_000)
+	}
+	if c.OutputTokens >= 1_000 {
+		return fmt.Sprintf("%.1fk", float64(c.OutputTokens)/1_000)
+	}
+	return fmt.Sprintf("%d", c.OutputTokens)
 }
 
 // ActivityAge returns a human-readable string for how long ago the last activity was

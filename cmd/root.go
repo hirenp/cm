@@ -14,7 +14,8 @@ import (
 )
 
 var (
-	version = "0.2.0"
+	version    = "0.2.0"
+	maxStopped int
 )
 
 // rootCmd represents the base command
@@ -43,6 +44,7 @@ func Execute() {
 
 func init() {
 	rootCmd.Version = version
+	rootCmd.Flags().IntVar(&maxStopped, "max-stopped", 25, "Maximum number of stopped instances to display")
 }
 
 // runDashboard runs the main TUI dashboard
@@ -80,25 +82,33 @@ func loadInstances() ([]model.ClaudeInstance, error) {
 	sessionInstances, _ := claude.DiscoverSessions()
 	sessionInstances = claude.DeduplicateSessions(sessionInstances)
 
-	// Create a map of running instances by project path
-	runningByPath := make(map[string]model.ClaudeInstance)
-	for _, inst := range runningInstances {
-		runningByPath[inst.ProjectPath] = inst
+	// Create a map of running instances by project path + branch (index in slice)
+	runningByKey := make(map[string]int)
+	for i, inst := range runningInstances {
+		key := inst.ProjectPath + ":" + inst.GitBranch
+		runningByKey[key] = i
 	}
 
 	// Merge: running instances take priority, add non-running from sessions
+	// Also copy SessionID from session instances to running instances for token matching
 	instances := runningInstances
 
 	for _, sessionInst := range sessionInstances {
-		if _, exists := runningByPath[sessionInst.ProjectPath]; !exists {
+		key := sessionInst.ProjectPath + ":" + sessionInst.GitBranch
+		if idx, exists := runningByKey[key]; exists {
+			// Running instance exists - copy SessionID for token matching
+			if instances[idx].SessionID == "" && sessionInst.SessionID != "" {
+				instances[idx].SessionID = sessionInst.SessionID
+			}
+		} else {
 			// Not currently running, add as stopped
 			sessionInst.Running = false
 			instances = append(instances, sessionInst)
 		}
 	}
 
-	// Enrich with todo information
-	claude.EnrichWithTodos(instances)
+	// Enrich with token usage information
+	claude.EnrichWithTokens(instances)
 
 	// Load previous state and merge (for crash recovery)
 	savedState, err := state.Load()
@@ -113,6 +123,20 @@ func loadInstances() ([]model.ClaudeInstance, error) {
 		}
 		return instances[i].LastActivity.After(instances[j].LastActivity)
 	})
+
+	// Limit stopped instances to the configured maximum
+	var running, stopped []model.ClaudeInstance
+	for _, inst := range instances {
+		if inst.Running {
+			running = append(running, inst)
+		} else {
+			stopped = append(stopped, inst)
+		}
+	}
+	if maxStopped > 0 && len(stopped) > maxStopped {
+		stopped = stopped[:maxStopped]
+	}
+	instances = append(running, stopped...)
 
 	// Save current state
 	state.UpdateState(instances)
