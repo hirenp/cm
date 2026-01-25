@@ -130,6 +130,10 @@ func loadInstances() ([]model.ClaudeInstance, error) {
 		if inst.Running {
 			running = append(running, inst)
 		} else {
+			// Skip stopped instances where directory no longer exists
+			if _, err := os.Stat(inst.ProjectPath); err != nil {
+				continue
+			}
 			stopped = append(stopped, inst)
 		}
 	}
