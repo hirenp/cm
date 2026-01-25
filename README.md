@@ -60,10 +60,13 @@ cd cm && make install
 
 ## Requirements
 
-- macOS + iTerm2
+- macOS
+- iTerm2 or Ghostty terminal
 - Claude Code CLI
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for internals and contributing.
+Want to add support for another terminal? See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for development guide and internals.
 
 ## License
 
