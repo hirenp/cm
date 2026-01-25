@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hpanchasara/cm/internal/iterm"
+	"github.com/hirenp/cm/internal/iterm"
 )
 
 // ITerm implements the Terminal interface for iTerm2

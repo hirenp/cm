@@ -1,4 +1,4 @@
-module github.com/hpanchasara/cm
+module github.com/hirenp/cm
 
 go 1.23.3
 

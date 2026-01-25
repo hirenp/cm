@@ -5,7 +5,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hirenp/cm/internal/model"
 )
 
 // KeyMap defines the keybindings for the TUI
