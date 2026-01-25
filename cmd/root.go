@@ -6,9 +6,10 @@ import (
 	"sort"
 
 	"github.com/hpanchasara/cm/internal/claude"
-	"github.com/hpanchasara/cm/internal/iterm"
 	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hpanchasara/cm/internal/process"
 	"github.com/hpanchasara/cm/internal/state"
+	"github.com/hpanchasara/cm/internal/terminal"
 	"github.com/hpanchasara/cm/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -18,12 +19,17 @@ var (
 	maxStopped int
 )
 
+// activeTerminal holds the detected terminal for the current session
+var activeTerminal terminal.Terminal
+
 // rootCmd represents the base command
 var rootCmd = &cobra.Command{
 	Use:   "cm",
-	Short: "Claude Manager - Manage Claude Code instances in iTerm2",
+	Short: "Claude Manager - Manage Claude Code instances",
 	Long: `CM (Claude Manager) is a CLI dashboard tool for managing
-multiple Claude Code instances running in iTerm2 on macOS.
+multiple Claude Code instances running in terminal emulators on macOS.
+
+Supported terminals: iTerm2, Ghostty
 
 Run 'cm' to see all instances, their status, and jump to any of them.`,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -49,9 +55,16 @@ func init() {
 
 // runDashboard runs the main TUI dashboard
 func runDashboard() error {
-	// Check if iTerm2 is running
-	if !iterm.IsITermRunning() {
-		fmt.Println("iTerm2 is not running. Please start iTerm2 first.")
+	// Detect which terminal we're running in
+	activeTerminal = terminal.DetectTerminal()
+	if activeTerminal == nil {
+		fmt.Println("No supported terminal detected. Please run from iTerm2 or Ghostty.")
+		return nil
+	}
+
+	// Check if terminal is running
+	if !activeTerminal.IsRunning() {
+		fmt.Printf("%s is not running.\n", activeTerminal.Name())
 		return nil
 	}
 
@@ -60,14 +73,15 @@ func runDashboard() error {
 		return loadInstances()
 	}
 
-	// Jump function for the TUI
+	// Jump function for the TUI - uses detected terminal
 	jumpFn := func(instance model.ClaudeInstance) error {
-		return iterm.JumpToInstance(instance)
+		session := terminal.SessionFromInstance(instance)
+		return activeTerminal.FocusSession(session)
 	}
 
 	// Start function for launching Claude in a new window
 	startFn := func(dir string) error {
-		return iterm.StartClaudeInNewWindow(dir)
+		return activeTerminal.StartClaudeInNewWindow(dir)
 	}
 
 	return ui.RunApp(loadFn, jumpFn, startFn)
@@ -76,7 +90,7 @@ func runDashboard() error {
 // loadInstances loads and enriches all Claude instances
 func loadInstances() ([]model.ClaudeInstance, error) {
 	// Primary source: discover running instances directly from OS processes
-	runningInstances, _ := iterm.DiscoverRunningInstances()
+	runningInstances, _ := process.DiscoverRunningInstances(activeTerminal)
 
 	// Secondary source: discover sessions from Claude project files (for history)
 	sessionInstances, _ := claude.DiscoverSessions()
