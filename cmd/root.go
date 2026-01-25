@@ -5,12 +5,12 @@ import (
 	"os"
 	"sort"
 
-	"github.com/hpanchasara/cm/internal/claude"
-	"github.com/hpanchasara/cm/internal/model"
-	"github.com/hpanchasara/cm/internal/process"
-	"github.com/hpanchasara/cm/internal/state"
-	"github.com/hpanchasara/cm/internal/terminal"
-	"github.com/hpanchasara/cm/internal/ui"
+	"github.com/hirenp/cm/internal/claude"
+	"github.com/hirenp/cm/internal/model"
+	"github.com/hirenp/cm/internal/process"
+	"github.com/hirenp/cm/internal/state"
+	"github.com/hirenp/cm/internal/terminal"
+	"github.com/hirenp/cm/internal/ui"
 	"github.com/spf13/cobra"
 )
 

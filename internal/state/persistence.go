@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hirenp/cm/internal/model"
 )
 
 // State represents the persisted application state

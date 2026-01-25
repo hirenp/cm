@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/hpanchasara/cm/cmd"
+	"github.com/hirenp/cm/cmd"
 )
 
 func main() {

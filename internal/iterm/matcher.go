@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hirenp/cm/internal/model"
 )
 
 // ClaudeProcess represents a running Claude process

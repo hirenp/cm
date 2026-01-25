@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/hpanchasara/cm/internal/iterm"
+	"github.com/hirenp/cm/internal/iterm"
 )
 
 // Ghostty implements the Terminal interface for Ghostty terminal

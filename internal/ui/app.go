@@ -2,7 +2,7 @@ package ui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hirenp/cm/internal/model"
 )
 
 // App represents the main application

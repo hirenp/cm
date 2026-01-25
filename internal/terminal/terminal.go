@@ -1,6 +1,6 @@
 package terminal
 
-import "github.com/hpanchasara/cm/internal/model"
+import "github.com/hirenp/cm/internal/model"
 
 // Terminal defines the interface for terminal emulator integrations.
 // Implementing this interface allows cm to work with different terminals.

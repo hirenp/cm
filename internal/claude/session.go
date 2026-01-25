@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hpanchasara/cm/internal/model"
+	"github.com/hirenp/cm/internal/model"
 )
 
 // SessionsIndex represents the structure of sessions-index.json
