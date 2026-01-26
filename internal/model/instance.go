@@ -6,7 +6,8 @@ import (
 	"time"
 )
 
-// Model pricing per 1M tokens (as of Jan 2026)
+// Model pricing per 1M tokens
+// Source: https://www.anthropic.com/pricing
 type ModelPricing struct {
 	InputPer1M       float64
 	OutputPer1M      float64

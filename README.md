@@ -30,7 +30,7 @@ Manage multiple Claude Code sessions from one dashboard with real-time cost trac
 ```
 
 - **Status**: ● = running, ○ = stopped
-- **Cost**: Estimated API cost per session (supports Opus, Sonnet, and Haiku pricing)
+- **Cost**: Estimated API cost per session based on [Anthropic pricing](https://www.anthropic.com/pricing) (Opus, Sonnet, Haiku)
 - **Activity**: Time since last interaction
 - **Detail panel**: Shows full path and current prompt for selected row
 
@@ -48,6 +48,8 @@ cm
 | `Enter` | Jump to session |
 | `s` | Start stopped project |
 | `/` | Filter, `Esc` to clear |
+| `t` | Toggle Cost/Tokens display |
+| `r` | Refresh |
 | `q` | Quit |
 
 
