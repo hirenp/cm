@@ -316,7 +316,17 @@ func DeduplicateSessions(sessions []model.ClaudeInstance) []model.ClaudeInstance
 	return result
 }
 
-// EnrichWithTokens adds output token usage and accurate last activity to instances
+// SessionTokenData contains all token usage data for a session
+type SessionTokenData struct {
+	InputTokens         int
+	OutputTokens        int
+	CacheCreationTokens int
+	CacheReadTokens     int
+	Model               string
+	LastActivity        time.Time
+}
+
+// EnrichWithTokens adds token usage, cost data, and accurate last activity to instances
 func EnrichWithTokens(instances []model.ClaudeInstance) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -330,21 +340,25 @@ func EnrichWithTokens(instances []model.ClaudeInstance) {
 			continue
 		}
 
-		// Find the JSONL file for this session and parse tokens + last activity
-		tokens, lastActivity := findAndParseSessionData(projectsDir, instances[i].SessionID)
-		instances[i].OutputTokens = tokens
-		if !lastActivity.IsZero() {
-			instances[i].LastActivity = lastActivity
+		// Find the JSONL file for this session and parse all token data
+		tokenData := findAndParseSessionData(projectsDir, instances[i].SessionID)
+		instances[i].InputTokens = tokenData.InputTokens
+		instances[i].OutputTokens = tokenData.OutputTokens
+		instances[i].CacheCreationTokens = tokenData.CacheCreationTokens
+		instances[i].CacheReadTokens = tokenData.CacheReadTokens
+		instances[i].Model = tokenData.Model
+		if !tokenData.LastActivity.IsZero() {
+			instances[i].LastActivity = tokenData.LastActivity
 		}
 	}
 }
 
-// findAndParseSessionData locates the session JSONL file and returns tokens and last activity
-func findAndParseSessionData(projectsDir, sessionID string) (int, time.Time) {
+// findAndParseSessionData locates the session JSONL file and returns all token data
+func findAndParseSessionData(projectsDir, sessionID string) SessionTokenData {
 	// Session files are stored as <projects-dir>/<project-hash>/<session-id>.jsonl
 	entries, err := os.ReadDir(projectsDir)
 	if err != nil {
-		return 0, time.Time{}
+		return SessionTokenData{}
 	}
 
 	for _, entry := range entries {
@@ -358,19 +372,18 @@ func findAndParseSessionData(projectsDir, sessionID string) (int, time.Time) {
 		}
 	}
 
-	return 0, time.Time{}
+	return SessionTokenData{}
 }
 
-// parseSessionData reads a JSONL file and returns total output tokens and last activity time
-func parseSessionData(path string) (int, time.Time) {
+// parseSessionData reads a JSONL file and returns all token usage data
+func parseSessionData(path string) SessionTokenData {
 	file, err := os.Open(path)
 	if err != nil {
-		return 0, time.Time{}
+		return SessionTokenData{}
 	}
 	defer file.Close()
 
-	var totalTokens int
-	var lastActivity time.Time
+	var data SessionTokenData
 
 	scanner := bufio.NewScanner(file)
 	// Increase buffer size for large lines
@@ -383,20 +396,28 @@ func parseSessionData(path string) (int, time.Time) {
 			continue
 		}
 
-		// Parse entry to get type, tokens, and timestamp
+		// Parse entry to get type, tokens, model, and timestamp
 		var entry struct {
 			Type      string `json:"type"`
 			Timestamp string `json:"timestamp"`
 			Message   *struct {
+				Model string `json:"model"`
 				Usage *struct {
-					OutputTokens int `json:"output_tokens"`
+					InputTokens              int `json:"input_tokens"`
+					OutputTokens             int `json:"output_tokens"`
+					CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+					CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 				} `json:"usage"`
 			} `json:"message"`
 			Data *struct {
 				NormalizedMessages []struct {
 					Message *struct {
+						Model string `json:"model"`
 						Usage *struct {
-							OutputTokens int `json:"output_tokens"`
+							InputTokens              int `json:"input_tokens"`
+							OutputTokens             int `json:"output_tokens"`
+							CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+							CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 						} `json:"usage"`
 					} `json:"message"`
 				} `json:"normalizedMessages"`
@@ -410,26 +431,39 @@ func parseSessionData(path string) (int, time.Time) {
 		// Track last activity from user messages (actual user interaction)
 		if entry.Type == "user" && entry.Timestamp != "" {
 			if t, err := time.Parse(time.RFC3339, entry.Timestamp); err == nil {
-				if t.After(lastActivity) {
-					lastActivity = t
+				if t.After(data.LastActivity) {
+					data.LastActivity = t
 				}
 			}
 		}
 
-		// Sum output tokens from assistant messages
+		// Sum tokens from assistant messages
 		if entry.Type == "assistant" && entry.Message != nil && entry.Message.Usage != nil {
-			totalTokens += entry.Message.Usage.OutputTokens
+			data.InputTokens += entry.Message.Usage.InputTokens
+			data.OutputTokens += entry.Message.Usage.OutputTokens
+			data.CacheCreationTokens += entry.Message.Usage.CacheCreationInputTokens
+			data.CacheReadTokens += entry.Message.Usage.CacheReadInputTokens
+			// Capture model from the most recent message
+			if entry.Message.Model != "" {
+				data.Model = entry.Message.Model
+			}
 		}
 
-		// Sum output tokens from subagent (progress) entries
+		// Sum tokens from subagent (progress) entries
 		if entry.Type == "progress" && entry.Data != nil {
 			for _, nm := range entry.Data.NormalizedMessages {
 				if nm.Message != nil && nm.Message.Usage != nil {
-					totalTokens += nm.Message.Usage.OutputTokens
+					data.InputTokens += nm.Message.Usage.InputTokens
+					data.OutputTokens += nm.Message.Usage.OutputTokens
+					data.CacheCreationTokens += nm.Message.Usage.CacheCreationInputTokens
+					data.CacheReadTokens += nm.Message.Usage.CacheReadInputTokens
+					if nm.Message.Model != "" {
+						data.Model = nm.Message.Model
+					}
 				}
 			}
 		}
 	}
 
-	return totalTokens, lastActivity
+	return data
 }
