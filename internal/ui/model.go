@@ -19,6 +19,7 @@ type KeyMap struct {
 	Start   key.Binding
 	Filter  key.Binding
 	Escape  key.Binding
+	Toggle  key.Binding
 }
 
 // DefaultKeyMap returns the default keybindings
@@ -60,6 +61,10 @@ func DefaultKeyMap() KeyMap {
 			key.WithKeys("esc"),
 			key.WithHelp("esc", "clear filter"),
 		),
+		Toggle: key.NewBinding(
+			key.WithKeys("t"),
+			key.WithHelp("t", "toggle cost/tokens"),
+		),
 	}
 }
 
@@ -71,6 +76,7 @@ type Model struct {
 	height        int
 	keys          KeyMap
 	showHelp      bool
+	showTokens    bool // false = show cost (default), true = show tokens
 	err           error
 	jumping       bool
 	jumpToWindow  func(instance model.ClaudeInstance) error
@@ -232,6 +238,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		case key.Matches(msg, m.keys.Help):
 			m.showHelp = !m.showHelp
+
+		case key.Matches(msg, m.keys.Toggle):
+			m.showTokens = !m.showTokens
 		}
 
 	case refreshMsg:

@@ -36,13 +36,17 @@ func (m Model) View() string {
 	}
 
 	// Column headers
+	lastColHeader := "Cost"
+	if m.showTokens {
+		lastColHeader = "Tokens"
+	}
 	headers := fmt.Sprintf("  %s │ %s │ %s │ %s │ %s │ %s",
 		padRight("#", 2),
 		padRight("Status", 6),
 		padRight("Project", 25),
 		padRight("Branch", 15),
 		padRight("Activity", 10),
-		padRight("Tokens", 6),
+		padRight(lastColHeader, 7),
 	)
 	b.WriteString(HeaderStyle.Render(headers))
 	b.WriteString("\n")
@@ -75,6 +79,10 @@ func (m Model) View() string {
 			}
 
 			// Format the row
+			usageDisplay := instance.CostDisplay()
+			if m.showTokens {
+				usageDisplay = instance.TokenDisplay()
+			}
 			row := fmt.Sprintf("%s%s │   %s    │ %s │ %s │ %s │ %s",
 				cursor,
 				padRight(fmt.Sprintf("%d", i+1), 2),
@@ -82,7 +90,7 @@ func (m Model) View() string {
 				padRight(instance.ShortProjectName(25), 25),
 				BranchStyle.Render(padRight(instance.ShortBranch(15), 15)),
 				ActivityStyle.Render(padRight(instance.ActivityAge(), 10)),
-				padRight(instance.TokenDisplay(), 6),
+				padRight(usageDisplay, 7),
 			)
 
 			if i == m.cursor {
@@ -113,7 +121,7 @@ func (m Model) View() string {
 
 	// Help footer
 	b.WriteString("\n")
-	legend := HelpStyle.Render("Legend: ● Running  ○ Stopped  │  j/k: Nav  Enter: Jump  s: Start  /: Filter  r: Refresh  q: Quit")
+	legend := HelpStyle.Render("Legend: ● Running  ○ Stopped  │  j/k: Nav  Enter: Jump  s: Start  /: Filter  t: Toggle  r: Refresh  q: Quit")
 	b.WriteString(legend)
 
 	// Status message display
