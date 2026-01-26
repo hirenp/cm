@@ -6,6 +6,7 @@ builds:
       - CGO_ENABLED=0
     goos:
       - darwin
+      - linux
     goarch:
       - amd64
       - arm64
@@ -23,3 +24,20 @@ changelog:
     exclude:
       - '^docs:'
       - '^test:'
+
+brews:
+  - name: cm
+    homepage: "https://github.com/hirenp/cm"
+    description: "Manage multiple Claude Code sessions from one dashboard"
+    license: "MIT"
+    repository:
+      owner: hirenp
+      name: homebrew-cm
+      branch: main
+    commit_author:
+      name: hirenp
+      email: hirenp@users.noreply.github.com
+    install: |
+      bin.install "cm"
+    test: |
+      system "#{bin}/cm", "--version"
