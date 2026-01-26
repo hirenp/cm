@@ -40,8 +40,7 @@ func (m Model) View() string {
 	if m.showTokens {
 		lastColHeader = "Tokens"
 	}
-	headers := fmt.Sprintf("  %s │ %s │ %s │ %s │ %s │ %s",
-		padRight("#", 2),
+	headers := fmt.Sprintf("  %s │ %s │ %s │ %s │ %s",
 		padRight("Status", 6),
 		padRight("Project", 25),
 		padRight("Branch", 15),
@@ -83,9 +82,8 @@ func (m Model) View() string {
 			if m.showTokens {
 				usageDisplay = instance.TokenDisplay()
 			}
-			row := fmt.Sprintf("%s%s │   %s    │ %s │ %s │ %s │ %s",
+			row := fmt.Sprintf("%s  %s    │ %s │ %s │ %s │ %s",
 				cursor,
-				padRight(fmt.Sprintf("%d", i+1), 2),
 				status,
 				padRight(instance.ShortProjectName(25), 25),
 				BranchStyle.Render(padRight(instance.ShortBranch(15), 15)),
